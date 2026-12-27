@@ -2,9 +2,11 @@
 
 Live: [yaserjaved.cv/signal-check](https://yaserjaved.cv/signal-check/)
 
-![Signal Check: every churn alert with how often it was right](docs/screenshot.png)
+![Signal Check: nine meerkats in a meadow, one per churn alert, each with how often it was right](docs/screenshot.png)
 
 Customer teams get a lot of churn alerts, and many of them are noise. Signal Check compares every past alert with what the customer did next, and shows which alerts can run alone, which need a person and which to switch off.
+
+Each alert is a meerkat on lookout. The good ones hold binoculars, the noisy ones shout, and switching an alert off sends its meerkat down the burrow.
 
 The example uses 400 invented customers over one year. You can also open your own CSV.
 
@@ -12,7 +14,7 @@ The example uses 400 invented customers over one year. You can also open your ow
 
 In the example, keeping only the alerts that work cuts them from 35 a week to 7.5. They turn out right 34% of the time instead of 14%, and still catch 53 of the 63 customers who left.
 
-![The same list with only the proven alerts on](docs/after.png)
+![The same meadow with only the proven alerts still standing](docs/after.png)
 
 Open an alert to see why it got its verdict, how early it warns you, and whether it held up over time.
 

@@ -3,11 +3,13 @@ import { ChevronDown } from 'lucide-react'
 import { analyse, withOn, MIN_CHECKED, type Report, type Row, type Signal, type Verdict } from './core/engine'
 import { makeSample } from './core/sample'
 import { fromCsv, toCsv } from './core/csv'
+import { Meerkat } from './Meerkat'
 
 const sample = makeSample()
 const pct = (x: number) => `${Math.round(x * 100)}%`
+const MAIL = 'mailto:yaserxjaved@gmail.com?subject=Signal%20Check'
 const LABEL: Record<Verdict, string> = { run: 'Can run alone', person: 'Needs a person', early: 'Too early to tell', off: 'Switch it off' }
-const TONE: Record<Verdict, string> = { run: 'text-kept', person: 'text-ink', early: 'text-faded', off: 'text-lost' }
+const TONE: Record<Verdict, string> = { run: 'text-kept', person: 'text-look', early: 'text-nap', off: 'text-lost' }
 const proven = (r: Report) => new Set(r.signals.filter(s => s.verdict === 'run' || s.verdict === 'person').map(s => s.name))
 const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every(x => b.has(x))
 
@@ -17,89 +19,118 @@ export default function App() {
   const [bar, setBar] = useState(33)
   const [off, setOff] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | null>(null)
+  const [look, setLook] = useState<string | null>(null)
   const r = useMemo(() => analyse(rows, horizon, bar / 100), [rows, horizon, bar])
   const on = new Set(r.signals.map(s => s.name).filter(n => !off.has(n)))
   const all = useMemo(() => withOn(r, new Set(r.signals.map(s => s.name))), [r])
   const now = withOn(r, on), keep = proven(r), isProven = same(on, keep)
-  const flip = (n: string) => setOff(o => { const x = new Set(o); if (!x.delete(n)) x.add(n); return x })
-  const load = (x: Row[]) => { setRows(x); setOff(new Set()); setOpen(null); scrollTo({ top: 0 }) }
+  const flip = (n: string) => { setLook(n); setOff(o => { const x = new Set(o); if (!x.delete(n)) x.add(n); return x }) }
+  const load = (x: Row[]) => { setRows(x); setOff(new Set()); setOpen(null); setLook(null); scrollTo({ top: 0 }) }
   const scale = Math.max(0.5, ...r.signals.map(s => s.high))
+  const seen = r.signals.find(s => s.name === look)
+  const field = r.signals.slice(0, 9)
 
   return (
     <>
-      <header className="border-b">
-        <div className="mx-auto flex h-14 max-w-[760px] items-center px-4">
-          <span className="flex items-center gap-2 font-semibold"><img src="./icon.svg" alt="" className="size-6" />Signal Check</span>
-          <p className="ml-auto text-sm text-faded">Built by <a className="link font-medium text-ink" href="https://www.linkedin.com/in/yaserjaved" target="_blank" rel="noopener">Yaser Javed</a></p>
+      <div aria-hidden className="meadow" />
+      <header className="px-2 pt-2 sm:px-3">
+        <div className="mx-auto flex min-h-12 max-w-[1180px] items-center gap-1 rounded-lg bg-chrome px-2 sm:px-3">
+          <a href="#top" className="flex min-h-11 items-center gap-2 rounded-md px-1 font-display text-lg font-bold"><img src="./icon.svg" alt="" className="size-7" />Signal Check</a>
+          <nav aria-label="Page" className="ml-auto flex items-center text-[15px] font-medium">
+            <a className="menu max-sm:hidden" href="#alerts">The alerts</a><a className="menu max-sm:hidden" href="#yours">Your own data</a><a className="menu max-sm:hidden" href="#how">How it decides</a><a className="menu" href="#yaser">Who made this?</a>
+          </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[760px] px-4 pb-20">
-        <h1 className="mt-8 text-[28px] leading-[1.15] sm:mt-12 sm:text-4xl">Which churn alerts can you trust?</h1>
-        <p className="mt-3 max-w-[56ch] text-faded">Every alert here is checked against what the customer did next. The ones that keep being right can run without anyone watching.</p>
-        {rows === sample
-          ? <p className="mt-3 text-sm text-faded">Example with 400 invented customers over one year.</p>
-          : <p className="mt-3 text-sm text-faded">Your file: {r.accounts.toLocaleString('en')} customers. <button className="link text-ink" onClick={() => load(sample)}>Back to the example</button></p>}
-
-        <section aria-label="Result" className="sticky top-0 z-10 -mx-4 mt-6 border-y bg-ground px-4 py-4 sm:mx-0 sm:rounded-xl sm:border sm:bg-paper sm:px-5">
-          <dl className="grid grid-cols-3 gap-3" aria-live="polite">
-            <Stat value={now.perWeek.toFixed(now.perWeek < 10 ? 1 : 0)} label="alerts a week" was={isSameAs(now.perWeek, all.perWeek) ? null : all.perWeek.toFixed(0)} />
-            <Stat value={pct(now.right)} label="turn out right" was={isSameAs(now.right, all.right) ? null : pct(all.right)} />
-            <Stat value={`${now.caught} of ${now.exits}`} label="leavers caught" was={now.caught === all.caught ? null : String(all.caught)} />
-          </dl>
-          <button onClick={() => setOff(isProven ? new Set() : new Set(r.signals.map(s => s.name).filter(n => !keep.has(n))))} className={`ctl mt-4 w-full ${isProven ? 'border bg-paper' : 'bg-ink text-white'}`}>
-            {isProven ? 'Turn every alert back on' : 'Keep only the alerts that work'}
-          </button>
-        </section>
-
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <h2 className="text-lg">The alerts</h2>
-          <div role="group" aria-label="Count an alert as right if the customer leaves within" className="flex items-center gap-1 text-sm">
-            <span className="mr-1 text-faded">Leaves within</span>
-            {[30, 60, 90].map(h => <button key={h} aria-pressed={h === horizon} onClick={() => { setHorizon(h); setOff(new Set()) }} className="min-h-11 rounded-lg px-2.5 text-faded aria-pressed:bg-ink aria-pressed:text-white">{h}<span className="sr-only"> days</span></button>)}
-            <span aria-hidden className="text-faded">days</span>
+      <main id="top" className="mx-auto max-w-[1180px] px-2 pb-16 sm:px-3">
+        <section aria-label="Result" className="win mx-auto mt-4 max-w-[980px] sm:mt-7">
+          <div className="grid gap-x-10 gap-y-6 p-5 sm:p-8 md:grid-cols-[1.12fr_1fr] md:items-center">
+            <div>
+              <h1 className="font-display text-[40px] leading-[0.98] font-bold sm:text-[58px]">Which churn alerts can you trust?</h1>
+              <p className="mt-4 max-w-[44ch] text-[17px] text-soft">Every alert is a lookout. Some spot the customers who are about to leave. Others shout at everything.</p>
+              <p className="mt-2 text-sm text-soft">{rows === sample ? 'Example with 400 invented customers over one year.' : <>Your file has {r.accounts.toLocaleString('en')} customers. <button className="link text-ink" onClick={() => load(sample)}>Back to the example</button></>}</p>
+            </div>
+            <div className="rounded-lg border-2 border-ink/15 bg-white p-4 sm:p-5">
+              <Stats now={now} all={all} />
+              <button onClick={() => { setLook(null); setOff(isProven ? new Set() : new Set(r.signals.map(s => s.name).filter(n => !keep.has(n)))) }} className={`btn mt-4 w-full ${isProven ? 'btn-plain' : ''}`}>{isProven ? 'Bring every alert back' : 'Keep only the alerts that work'}</button>
+            </div>
           </div>
-        </div>
-
-        <ul className="mt-2 overflow-hidden rounded-xl border bg-paper">
-          {r.signals.map(s => <Item key={s.name} s={s} r={r} scale={scale} on={on.has(s.name)} flip={() => flip(s.name)} open={open === s.name} toggle={() => setOpen(o => o === s.name ? null : s.name)} />)}
-        </ul>
-        <p className="mt-3 text-sm text-faded">The thin line marks any customer picked at random: {pct(r.base)} of them leave within {horizon} days. An alert has to beat that clearly.</p>
-
-        <section className="mt-10">
-          <label htmlFor="bar" className="flex items-baseline justify-between gap-4"><span className="text-lg font-semibold tracking-tight">How often must an alert be right to run alone?</span><output className="fig text-lg">{bar}%</output></label>
-          <input id="bar" type="range" min={10} max={70} value={bar} onChange={e => setBar(+e.target.value)} style={{ '--at': `${(bar - 10) / 0.6}%` } as React.CSSProperties} />
-          <p className="text-sm text-faded">A quiet task can afford to be wrong more often than a message to a customer.</p>
         </section>
 
-        <OwnData load={load} />
-        <How horizon={horizon} />
+        <section aria-label="Lookouts" className="mx-auto mt-10 max-w-[1100px] sm:mt-14">
+          <ul className="flex flex-wrap items-end justify-center gap-x-[1.5%] gap-y-5">
+            {field.map((s, i) => (
+              <li key={s.name} className="w-[18%] min-w-[62px] max-w-[104px] sm:w-[9.4%]">
+                <button onClick={() => flip(s.name)} onPointerEnter={() => setLook(s.name)} onFocus={() => setLook(s.name)} aria-pressed={on.has(s.name)} aria-label={`${s.name}, right ${pct(s.rate)} of the time`} className="group block w-full rounded-xl" style={{ '--n': i } as React.CSSProperties}>
+                  <Meerkat id={`m${i}`} verdict={s.verdict} home={!on.has(s.name)} />
+                  <span className={`sign ${look === s.name ? 'bg-white' : ''} ${TONE[s.verdict]}`}>{pct(s.rate)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p aria-live="polite" className="mx-auto mt-5 flex min-h-[72px] w-fit max-w-full items-center rounded-lg bg-white px-4 py-2 text-center sm:min-h-12">
+            {seen ? <span><b className="font-semibold">{seen.name}</b> was right {seen.hits} of {seen.checked} times. {on.has(seen.name) ? 'Tap to send it home.' : 'Tap to bring it back.'}</span> : <span>The sign shows how often each lookout was right. Tap one to meet it.</span>}
+          </p>
+        </section>
+
+        <section id="alerts" className="win mx-auto mt-12 max-w-[820px]">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 p-5 pb-3 sm:px-8 sm:pt-7">
+            <h2 className="h2">Meet the lookouts</h2>
+            <div role="group" aria-label="Count an alert as right if the customer leaves within" className="flex items-center gap-1 text-[15px]">
+              <span className="mr-1">Leaves within</span>
+              {[30, 60, 90].map(h => <button key={h} aria-pressed={h === horizon} onClick={() => { setHorizon(h); setOff(new Set()) }} className="min-h-11 min-w-11 rounded-md px-2 font-medium aria-pressed:bg-ink aria-pressed:text-white">{h}<span className="sr-only"> days</span></button>)}
+              <span aria-hidden>days</span>
+            </div>
+          </div>
+          <div className="sticky top-0 z-10 border-y-2 border-ink/10 bg-chrome px-5 py-2.5 sm:px-8"><Stats now={now} all={all} small /></div>
+          <ul>{r.signals.map((s, i) => <Item key={s.name} i={i} s={s} r={r} scale={scale} on={on.has(s.name)} flip={() => flip(s.name)} open={open === s.name} toggle={() => setOpen(o => o === s.name ? null : s.name)} />)}</ul>
+          <p className="px-5 py-4 text-[15px] text-soft sm:px-8">The dark line marks any customer picked at random: {pct(r.base)} of them leave within {horizon} days. An alert has to beat that clearly.</p>
+          <div className="rounded-b-[14px] border-t-2 border-ink/10 bg-tint p-5 sm:px-8 sm:py-6">
+            <label htmlFor="bar" className="flex items-baseline justify-between gap-4"><span className="font-display text-xl font-bold">How often must an alert be right to run alone?</span><output className="fig font-display text-2xl font-bold">{bar}%</output></label>
+            <input id="bar" type="range" min={10} max={70} value={bar} onChange={e => setBar(+e.target.value)} style={{ '--at': `${(bar - 10) / 0.6}%` } as React.CSSProperties} />
+            <p className="text-[15px] text-soft">A quiet task can afford to be wrong more often than a message to a customer.</p>
+          </div>
+        </section>
+
+        <div className="mx-auto mt-6 grid max-w-[1100px] gap-6 lg:mt-14 lg:grid-cols-[1fr_1.15fr] lg:items-start">
+          <OwnData load={load} />
+          <How horizon={horizon} />
+        </div>
+        <Yaser />
       </main>
     </>
   )
 }
 const isSameAs = (a: number, b: number) => Math.abs(a - b) < 1e-9
 
-function Stat({ value, label, was }: { value: string; label: string; was: string | null }) {
-  return <div className="flex flex-col-reverse justify-end"><dt className="text-sm leading-snug text-faded">{label}<span className="block min-h-5">{was && <>was {was}</>}</span></dt><dd className="fig text-2xl leading-tight tracking-tight whitespace-nowrap sm:text-3xl">{value}</dd></div>
+type Now = ReturnType<typeof withOn>
+function Stats({ now, all, small }: { now: Now; all: Now; small?: boolean }) {
+  const list = [
+    { v: now.perWeek.toFixed(now.perWeek < 10 ? 1 : 0), k: 'alerts a week', was: isSameAs(now.perWeek, all.perWeek) ? null : all.perWeek.toFixed(0) },
+    { v: pct(now.right), k: 'turn out right', was: isSameAs(now.right, all.right) ? null : pct(all.right) },
+    { v: `${now.caught} of ${now.exits}`, k: 'leavers caught', was: now.caught === all.caught ? null : String(all.caught) },
+  ]
+  if (small) return <dl className="grid grid-cols-3 gap-2">{list.map(x => <div key={x.k} className="sm:flex sm:items-baseline sm:gap-2"><dd className="fig font-display text-xl font-bold whitespace-nowrap">{x.v}</dd><dt className="text-[13px] leading-tight sm:text-[15px]">{x.k}</dt></div>)}</dl>
+  return <dl aria-live="polite" className="divide-y-2 divide-ink/10">{list.map(x => <div key={x.k} className="flex items-baseline justify-between gap-3 py-2 first:pt-0"><dt className="text-[16px]">{x.k}<span className="block min-h-5 text-sm leading-5 text-soft">{x.was && <>was {x.was}</>}</span></dt><dd className="fig font-display text-[34px] leading-none font-bold whitespace-nowrap">{x.v}</dd></div>)}</dl>
 }
 
-function Item({ s, r, scale, on, flip, open, toggle }: { s: Signal; r: Report; scale: number; on: boolean; flip: () => void; open: boolean; toggle: () => void }) {
+function Item({ i, s, r, scale, on, flip, open, toggle }: { i: number; s: Signal; r: Report; scale: number; on: boolean; flip: () => void; open: boolean; toggle: () => void }) {
   const at = (x: number) => `${Math.min(100, x / scale * 100)}%`, id = `d-${s.name.replace(/\W+/g, '-')}`
   return (
-    <li className="border-b last:border-0">
-      <div className="flex items-start gap-3 p-4 sm:px-5">
-        <button onClick={toggle} aria-expanded={open} aria-controls={id} className={`min-w-0 flex-1 text-left transition-opacity ${on ? '' : 'opacity-45'}`}>
-          <span className="flex items-start gap-1.5 font-medium">{s.name}<ChevronDown aria-hidden className={`mt-1 size-4 shrink-0 text-faded transition-transform ${open ? 'rotate-180' : ''}`} /></span>
-          <span className="mt-0.5 block text-sm text-faded"><b className={`font-medium ${TONE[s.verdict]}`}>{LABEL[s.verdict]}</b> · right {s.hits} of {s.checked} times</span>
-          <span aria-hidden className="relative mt-3 block h-2 rounded-full bg-tint">
-            <span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ${s.verdict === 'run' ? 'bg-gain' : s.verdict === 'off' ? 'bg-loss' : s.verdict === 'person' ? 'bg-ink' : 'bg-edge'}`} style={{ width: at(s.rate) }} />
-            <span className="absolute -inset-y-1 w-px bg-ink/60" style={{ left: at(r.base) }} />
+    <li className="border-b-2 border-ink/10">
+      <div className="flex items-start gap-3 px-5 py-4 sm:gap-5 sm:px-8">
+        <span className="hidden w-14 shrink-0 self-end sm:block"><Meerkat id={`r${i}`} verdict={s.verdict} home={!on} /></span>
+        <button onClick={toggle} aria-expanded={open} aria-controls={id} className={`min-w-0 flex-1 text-left transition-opacity ${on ? '' : 'opacity-55'}`}>
+          <span className="flex items-start gap-1.5 text-[17px] font-semibold">{s.name}<ChevronDown aria-hidden className={`mt-1 size-5 shrink-0 text-soft transition-transform ${open ? 'rotate-180' : ''}`} /></span>
+          <span className="mt-0.5 block text-[15px] text-soft"><b className={`font-semibold ${TONE[s.verdict]}`}>{LABEL[s.verdict]}.</b> Right {s.hits} of {s.checked} times.</span>
+          <span aria-hidden className="relative mt-3 block h-3 rounded-full bg-ink/10">
+            <span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ${s.verdict === 'run' ? 'bg-gain' : s.verdict === 'off' ? 'bg-loss' : s.verdict === 'person' ? 'bg-sky' : 'bg-doze'}`} style={{ width: at(s.rate) }} />
+            <span className="absolute -inset-y-1 w-0.5 bg-ink" style={{ left: at(r.base) }} />
           </span>
         </button>
-        <button role="switch" aria-checked={on} aria-label={`Use the alert: ${s.name}`} onClick={flip} className="grid h-11 w-12 shrink-0 place-items-center"><span className={`block h-6 w-10 rounded-full p-0.5 transition-colors ${on ? 'bg-ink' : 'bg-edge/60'}`}><span className={`block size-5 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : ''}`} /></span></button>
+        <button role="switch" aria-checked={on} aria-label={`Use the alert: ${s.name}`} onClick={flip} className="grid h-11 w-12 shrink-0 place-items-center"><span className={`block h-6 w-10 rounded-full p-0.5 transition-colors ${on ? 'bg-kept' : 'bg-ink/35'}`}><span className={`block size-5 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : ''}`} /></span></button>
       </div>
-      <div id={id} hidden={!open} className="px-4 pb-5 sm:px-5">{open && <Detail s={s} r={r} />}</div>
+      <div id={id} hidden={!open} className="px-5 pb-5 sm:px-8">{open && <Detail s={s} r={r} />}</div>
     </li>
   )
 }
@@ -115,11 +146,11 @@ function why(s: Signal, r: Report) {
 
 function Detail({ s, r }: { s: Signal; r: Report }) {
   return (
-    <div className="rounded-lg bg-ground p-4">
+    <div className="rounded-lg bg-tint p-4 sm:p-5">
       <p className="max-w-[58ch]">{why(s, r)}</p>
       <div className="mt-4 grid grid-cols-2 gap-4 sm:max-w-md">
-        <Dots share={s.rate} label="customers with this alert" tone={s.verdict === 'off' ? 'bg-loss' : s.verdict === 'run' ? 'bg-gain' : 'bg-ink'} />
-        <Dots share={r.base} label="customers at random" tone="bg-edge" />
+        <Dots share={s.rate} label="customers with this alert" tone={s.verdict === 'off' ? 'bg-loss' : s.verdict === 'run' ? 'bg-gain' : 'bg-sky'} />
+        <Dots share={r.base} label="customers at random" tone="bg-ink/50" />
       </div>
       <dl className="mt-5 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         <Fact k="Typical warning" v={s.lead === null ? 'None yet' : `${s.lead} days before they leave`} />
@@ -130,10 +161,10 @@ function Detail({ s, r }: { s: Signal; r: Report }) {
     </div>
   )
 }
-const Fact = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-3 border-b pb-2"><dt className="text-faded">{k}</dt><dd className="fig text-right">{v}</dd></div>
+const Fact = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-3 border-b border-ink/15 pb-2"><dt className="text-soft">{k}</dt><dd className="fig text-right">{v}</dd></div>
 function Dots({ share, label, tone }: { share: number; label: string; tone: string }) {
   const n = Math.round(share * 100)
-  return <figure><div aria-hidden className="grid grid-cols-10 gap-[3px]">{Array.from({ length: 100 }, (_, i) => <span key={i} className={`aspect-square rounded-full ${i < n ? tone : 'bg-line'}`} />)}</div><figcaption className="mt-2 text-sm leading-snug"><b className="fig">{n} in 100</b> <span className="text-faded">{label} leave</span></figcaption></figure>
+  return <figure><div aria-hidden className="grid grid-cols-10 gap-[3px]">{Array.from({ length: 100 }, (_, i) => <span key={i} className={`aspect-square rounded-full ${i < n ? tone : 'bg-ink/10'}`} />)}</div><figcaption className="mt-2 text-sm leading-snug"><b className="fig">{n} in 100</b> <span className="text-soft">{label} leave</span></figcaption></figure>
 }
 
 function OwnData({ load }: { load: (r: Row[]) => void }) {
@@ -147,29 +178,44 @@ function OwnData({ load }: { load: (r: Row[]) => void }) {
   }
   const save = () => { const u = URL.createObjectURL(new Blob([toCsv(sample)], { type: 'text/csv' })), a = document.createElement('a'); a.href = u; a.download = 'signal-check-example.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000) }
   return (
-    <section className="mt-12 border-t pt-8">
-      <h2 className="text-lg">Try it on your own alerts</h2>
-      <p className="mt-2 max-w-[60ch] text-faded">Use a CSV with three columns: account, event and date. An event is <b className="font-medium text-ink">joined</b>, <b className="font-medium text-ink">left</b>, <b className="font-medium text-ink">saved</b> or the name of an alert. The file stays in your browser.</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <label className="ctl cursor-pointer bg-ink text-white focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">Open a CSV<input ref={input} type="file" accept=".csv,text/csv" className="sr-only" onChange={e => read(e.target.files?.[0])} /></label>
-        <button onClick={save} className="ctl border bg-paper">Download the example</button>
+    <section id="yours" className="win p-5 sm:p-8">
+      <h2 className="h2">Try it on your own alerts</h2>
+      <p className="mt-2 max-w-[60ch] text-soft">Use a CSV with three columns: account, event and date. An event is <b className="font-medium text-ink">joined</b>, <b className="font-medium text-ink">left</b>, <b className="font-medium text-ink">saved</b> or the name of an alert. The file stays in your browser.</p>
+      <div className="mt-5 flex flex-wrap gap-3">
+        <label className="btn cursor-pointer focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-accent">Open a CSV<input ref={input} type="file" accept=".csv,text/csv" className="sr-only" onChange={e => read(e.target.files?.[0])} /></label>
+        <button onClick={save} className="btn btn-plain">Download the example</button>
       </div>
-      {note && <p role="alert" className={`mt-3 text-sm ${note.bad ? 'text-lost' : 'text-faded'}`}>{note.text}</p>}
+      {note && <p role="alert" className={`mt-3 text-sm ${note.bad ? 'text-lost' : 'text-soft'}`}>{note.text}</p>}
     </section>
   )
 }
 
 function How({ horizon }: { horizon: number }) {
   return (
-    <section className="mt-12 border-t pt-8">
-      <h2 className="text-lg">How it decides</h2>
-      <ul className="mt-3 grid max-w-[62ch] list-disc gap-2 pl-5 text-faded marker:text-edge">
+    <section id="how" className="win p-5 sm:p-8">
+      <h2 className="h2">How it decides</h2>
+      <ul className="mt-3 grid max-w-[62ch] list-disc gap-2 pl-5 text-soft marker:text-ink">
         <li>An alert is right if the customer left, or had to be saved, within {horizon} days after it. Alerts from the last {horizon} days are left out, because the ending isn't known yet.</li>
         <li>To stay on, it must be clearly more than twice as good as picking a customer at random, in both halves of the period. That removes alerts that were only lucky for a while.</li>
         <li>With fewer than {MIN_CHECKED} cases it makes no decision.</li>
       </ul>
-      <h3 className="mt-6">What it can't tell you</h3>
-      <p className="mt-2 max-w-[62ch] text-faded">If someone calls a customer and they stay, the alert looks wrong when it did its job. Mark those customers as "saved" so the alert gets the credit. It also can't say why a customer left, only which alerts saw it coming.</p>
+      <h3 className="mt-6 font-display text-xl font-bold">What it can't tell you</h3>
+      <p className="mt-2 max-w-[62ch] text-soft">If someone calls a customer and they stay, the alert looks wrong when it did its job. Mark those customers as "saved" so the alert gets the credit. It also can't say why a customer left, only which alerts saw it coming.</p>
+    </section>
+  )
+}
+
+function Yaser() {
+  return (
+    <section id="yaser" className="win mx-auto mt-6 max-w-[1100px] lg:mt-14">
+      <div className="grid items-end gap-6 p-5 pb-0 sm:p-8 sm:pb-0 md:grid-cols-[1fr_250px]">
+        <div className="pb-6 sm:pb-9">
+          <h2 className="h2">I'm Yaser, and I'd like to look out for your customers</h2>
+          <p className="mt-3 max-w-[60ch] text-[17px] text-soft">I've looked after B2B clients since 2021, first as a freelancer and then with my own agency. More than 70% of them came back. I live in Amsterdam, I have a computer science degree, and I'm looking for a job in customer success, sales or operations.</p>
+          <div className="mt-5 flex flex-wrap gap-3"><a className="btn" href={MAIL}>Email me</a><a className="btn btn-plain" href="https://www.linkedin.com/in/yaserjaved" target="_blank" rel="noopener">See my LinkedIn</a><a className="btn btn-plain" href="https://github.com/yaserjaved/signal-check" target="_blank" rel="noopener">Read the code</a></div>
+        </div>
+        <div aria-hidden className="mx-auto w-[150px] md:w-[190px]"><Meerkat id="me" verdict="run" home={false} /></div>
+      </div>
     </section>
   )
 }
